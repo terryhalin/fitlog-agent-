@@ -266,14 +266,20 @@ input validation 3, error recovery 3, guardrail 3, budget stop 2.
 - *Pattern that fixed it:* the engineered prompt (`LOG_START`, `LOG_END`, `TODAY` and the rule "use the
   calculator for every sum"), plus the empty-answer nudge from output validation.
 
-**Trace 2: N6 "How did my Back Squat change over the three weeks?" (new query, 0/3 → 3/3)**
+**Trace 2: Q1 "What muscle does the Bulgarian Split Squat mainly train?" (failed in the midterm, now 3/3)**
 
-- *Naive, FAIL:* four `get_workouts` calls on 2025 date ranges, all empty, then "I couldn't find any
-  Back Squat workouts in your log".
-- *Engineered (run 1), PASS:* one `get_workouts("2026-11-02", "2026-11-22", exercise="Back Squat")`,
-  three calculator calls for volume (1,680 → 1,800 → 1,600), and the answer reports 70 → 75 → 80 kg and
-  notices that on 19 Nov reps were cut to 5 "because it felt heavy" (from the log's notes column).
-- *Pattern:* engineered prompt (dates), tool result formatting (notes are kept in the formatted table).
+- *Midterm (Orion, 1 run), FAIL:* `get_exercise_info("Bulgarian Split Squat")` returned
+  `primary_muscle: quads, secondary_muscles: glutes`, but the visible answer was **empty**: Mango wrote
+  "mainly trains the quads" only in `reasoning_content`.
+- *Engineered (S4, run 1), PASS:* the same single tool call, then the visible answer "The Bulgarian Split
+  Squat mainly trains the **quadriceps** (primary muscle), with secondary work on the glutes."
+  2 steps, 2,590 tokens. The same in all 3 runs.
+- *Pattern that fixed it:* the ANSWER FORMAT rule in the engineered prompt (always write the final answer
+  as visible text, one direct sentence), with output validation as a safety net for empty replies
+  (not needed in these 3 runs).
+- *Honest note:* the re-run naive agent (S0) also passed Q1 3/3 on the local model, so for this simple
+  query part of the gain comes from the model setup, not only from the engineering. The midterm failure
+  type itself (empty answer) was still common in S0 (4 of 33 runs) and disappeared in S4 (0 of 33).
 
 **Trace 3: Q4 "According to the training guidelines, is my lower-body gym training well planned around
 my badminton sessions?" (failed in the midterm, now 2/3)**
@@ -285,7 +291,16 @@ my badminton sessions?" (failed in the midterm, now 2/3)**
   guide advises against. Output validation nudged one empty reply.
 - *Pattern:* engineered prompt step "for questions about guidelines, check BOTH the guide and the log".
 
-**Trace 4 (still fails): Q5 "How much did my deadlift improve from my first to my last session?" (0/3)**
+**Trace 4 (new query, extra): N6 "How did my Back Squat change over the three weeks?" (new query, 0/3 → 3/3)**
+
+- *Naive, FAIL:* four `get_workouts` calls on 2025 date ranges, all empty, then "I couldn't find any
+  Back Squat workouts in your log".
+- *Engineered (run 1), PASS:* one `get_workouts("2026-11-02", "2026-11-22", exercise="Back Squat")`,
+  three calculator calls for volume (1,680 → 1,800 → 1,600), and the answer reports 70 → 75 → 80 kg and
+  notices that on 19 Nov reps were cut to 5 "because it felt heavy" (from the log's notes column).
+- *Pattern:* engineered prompt (dates), tool result formatting (notes are kept in the formatted table).
+
+**Trace 5 (still fails): Q5 "How much did my deadlift improve from my first to my last session?" (0/3)**
 
 - *Engineered (run 1), FAIL:* `get_workouts` for the full period → `calculator("70 - 60")` → "Your
   deadlift improved by **10 kg** ... 60 kg in your first Romanian Deadlift and 70 kg in your last one."
