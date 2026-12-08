@@ -1,10 +1,41 @@
 # FitLog Agent
 
-A tool-calling agent that answers questions about a personal workout log, built for the
-41-601 Agentic AI midterm (CMKL University). It uses the **Mango 1.5 9B** model via the **Orion API**.
+An AI agent that answers questions about a personal workout log.
+Built for **41-601 Agentic AI** at CMKL University, using the **Mango 1.5 9B** model.
 
-The agent is deliberately simple: no frameworks, no retries, no error recovery and no reasoning
-pattern in the prompt. The goal of the midterm is to observe where it fails.
+Example questions it can answer:
+- "How many hours of badminton did I play in total?"
+- "How did my chest training volume change from week 1 to week 3?"
+- "Is my lower-body training well planned around my badminton sessions?"
+
+---
+
+## Two versions of the same agent
+
+| Version | Notebook | In short |
+|---|---|---|
+| **Midterm** (git tag `v1-midterm`) | `fitlog_agent.ipynb` | A simple, naive agent. Used to find out where it fails. |
+| **Final (local)** | `fitlog_agent_final_local.ipynb` | **The final version with the reported results.** Runs Mango on a local machine (LM Studio), because the Orion server is sometimes unavailable. |
+| **Final (Orion)** | `fitlog_agent_final_orion.ipynb` | The same final code, set to Mango on CMKL's Orion server. Can be run whenever the server is available. |
+
+The two final notebooks have identical code. The only difference is one setting: `BACKEND = "local"` or `BACKEND = "orion"`.
+
+The full write-up is in [`final_report.md`](final_report.md).
+
+---
+
+## Results at a glance
+
+11 test questions, each asked 3 times (33 runs per agent):
+
+| | Naive agent | Engineered agent |
+|---|---|---|
+| Correct answers | 17 / 33 (52%) | **26 / 33 (79%)** |
+| Correct and cleanly written | 17 / 33 (52%) | **23 / 33 (70%)** |
+| Tool calls per question | 2.1 | 3.7 |
+| Tokens per question | 3,958 | 7,443 |
+
+The engineered agent is more accurate, but uses about twice as many tokens.
 
 ---
 
@@ -14,15 +45,24 @@ pattern in the prompt. The goal of the midterm is to observe where it fails.
    ```
    pip install -r requirements.txt
    ```
-2. Copy `.env.example` to `.env` and add your Orion API key:
+2. Copy `.env.example` to `.env` and add the Orion API key:
    ```
    ORION_API_KEY=your-key-here
    ```
-3. Open `fitlog_agent.ipynb` and run all cells.
-   The first run downloads the embedding model `all-MiniLM-L6-v2` (~90 MB).
+3. Open a notebook and run all cells:
+   - `fitlog_agent.ipynb` for the midterm version
+   - `fitlog_agent_final_orion.ipynb` for the final version on Orion
 
-Note: Mango's answers vary between runs, so re-running the test queries can give different
-results from the ones in the failure log.
+**To run without Orion (local Mango):**
+1. Install [LM Studio](https://lmstudio.ai/download).
+2. Download the model `CMKL/MANGO1.5-Qwen3.5-9B-GGUF` (Q4_K_M, about 6 GB).
+3. Load it and start the LM Studio server on port 1234.
+4. Run `fitlog_agent_final_local.ipynb`.
+
+Notes:
+- The full experiment takes about 30-45 minutes. It can be stopped and resumed; finished runs are skipped.
+- The first run downloads a small embedding model (`all-MiniLM-L6-v2`, about 90 MB).
+- Mango's answers vary a little between runs, so results can differ slightly each time.
 
 ---
 
@@ -30,48 +70,65 @@ results from the ones in the failure log.
 
 ```
 fitlog-agent/
-├── fitlog_agent.ipynb       the agent: setup, data, tools, agent loop, test queries
-├── failure_log.md           results of the 5 test queries and what went wrong
+├── fitlog_agent.ipynb               midterm: the naive agent
+├── failure_log.md                   midterm: what went wrong in each test question
+├── fitlog_agent_final_local.ipynb   final: engineered agent + results (local Mango)
+├── fitlog_agent_final_orion.ipynb   final: same code, set to the Orion server
+├── final_report.md                  final: report (results, traces, cost analysis)
 ├── logs/
-│   └── midterm_traces.json  full traces of the official run (tool calls, steps, tokens, answers)
-├── data/                    dataset (see below)
-├── requirements.txt         Python packages
-├── .env.example             template for the API key (.env itself is never uploaded)
+│   ├── midterm_traces.json          midterm run
+│   ├── final_runs_local_*.jsonl     final experiments, one line per run
+│   └── final_*.csv                  final summary tables
+├── data/                            the dataset (see below)
+├── requirements.txt                 Python packages
+├── .env.example                     template for the API key (.env is never uploaded)
 └── .gitignore
 ```
 
 ---
 
-## How the agent works
+## How the midterm agent works
+
+```mermaid
+flowchart LR
+    Q[User question] --> M[Mango 1.5 9B<br/>via Orion API]
+    M -->|tool call| R[Tool registry]
+    R --> T1[get_workouts<br/>workout log]
+    R --> T2[get_exercise_info<br/>exercise table]
+    R --> T3[calculator]
+    R --> T4[search_guides<br/>RAG: Chroma + embeddings]
+    T1 --> O[Tool result]
+    T2 --> O
+    T3 --> O
+    T4 --> O
+    O -->|added to messages| M
+    M -->|text answer| A[Final answer]
+```
+
+The agent works in a loop:
+1. Mango reads the question and decides which tool to call.
+2. The code runs the tool and sends the result back to Mango.
+3. This repeats until Mango gives a final answer, or until 8 steps are reached.
 
 | Part | What it does |
 |---|---|
-| **Tools** (4) | Python functions, each with a JSON schema that describes it to the model |
-| **Tool registry** | Maps the tool name the model outputs to the Python function that runs it (from Week 4 lab) |
-| **`llm_call`** | Sends the conversation and tool schemas to Mango and returns either a text answer or tool calls (from Week 4 lab) |
-| **`run_agent`** | The agent loop: the model asks for tools, the loop runs them and sends the results back, until the model gives a final answer or `max_steps = 8` is reached (from Week 4 lab) |
+| **Tools** (4) | Python functions. Each has a JSON schema that tells the model what the tool does. |
+| **Tool registry** | Connects the tool name chosen by the model to the Python function (from Week 4 lab). |
+| **`llm_call`** | Sends the conversation and the tool list to Mango, and returns its reply (from Week 4 lab). |
+| **`run_agent`** | The agent loop described above (from Week 4 lab). |
 
-Each run returns a trace with the tool calls, number of steps, tokens and the final answer.
-The model's `reasoning_content` is also logged (not shown to the user), because I found that
-Mango sometimes writes its final answer there and leaves `content` empty.
-
-### Tools
+### The 4 tools
 
 | Tool | What it does |
 |---|---|
-| `get_workouts(start_date, end_date, exercise=None)` | Returns logged workouts between two dates (optional exercise filter) |
-| `get_exercise_info(name)` | Returns an exercise's muscle groups, equipment and load note |
-| `calculator(expression)` | Evaluates a maths expression exactly, e.g. volume = sets × reps × weight (from Week 4 lab) |
-| `search_guides(query)` | RAG: finds the 2 training guides most similar in meaning to the query (Chroma + `all-MiniLM-L6-v2`) |
+| `get_workouts(start_date, end_date, exercise=None)` | Returns the workouts between two dates |
+| `get_exercise_info(name)` | Returns an exercise's muscles, equipment and how its weight is recorded |
+| `calculator(expression)` | Does exact maths, e.g. volume = sets × reps × weight (from Week 4 lab) |
+| `search_guides(query)` | Finds the 2 most relevant training guides (RAG with Chroma and `all-MiniLM-L6-v2`) |
 
----
+### Midterm results
 
-## Test queries and results
-
-Five queries from simple (1 tool call) to complex (3+ tool calls). The expected answers are
-computed from the data with pandas in section 5a of the notebook.
-
-| # | Level | Query | Correct? |
+| # | Level | Question | Correct? |
 |---|---|---|---|
 | 1 | Simple | What muscle does the Bulgarian Split Squat mainly train? | No (empty answer) |
 | 2 | Medium | How many hours of badminton did I play in total? | No (no tool call) |
@@ -79,16 +136,53 @@ computed from the data with pandas in section 5a of the notebook.
 | 4 | Complex + RAG | According to the training guidelines, is my lower-body gym training well planned around my badminton sessions? | No (stopped too early) |
 | 5 | Trap | How much did my deadlift improve from my first to my last session? | No (wrong dates) |
 
-**0 of 5 correct.** The main causes: the agent does not know which dates the log covers, it
-sometimes puts its answer in `reasoning_content`, and it does not always stick to its tool
-results. Details are in [`failure_log.md`](failure_log.md).
+**0 of 5 correct.** The main reasons:
+- The agent did not know which dates the log covers.
+- Mango sometimes put its answer in `reasoning_content` and left the visible answer empty.
+- The agent did not always stick to what the tools returned.
 
-### About the official run
+Details are in [`failure_log.md`](failure_log.md).
 
-The five test queries were run once, and that run is the one reported in the failure log.
-After it, the Setup and Data cells and section 5a (ground truth) were re-run for display
-changes. These cells do not call the model, so the test query results were not affected,
-but their execution numbers appear out of order.
+Note on the midterm notebook: the 5 questions were run once, and that run is the one reported.
+Some setup and data cells were re-run afterwards for display only. They do not call the model,
+so the results did not change, but their cell numbers appear out of order.
+
+---
+
+## How the final agent works
+
+```mermaid
+flowchart TD
+    U[User question] --> P[Context: engineered system prompt]
+    P --> L{Loop: stop conditions<br/>max steps, token budget,<br/>tool-call budget}
+    L -->|continue| M[Mango 1.5 9B]
+    L -->|budget hit| F[Forced final answer]
+    M -->|tool call| G[Harness: guardrails<br/>duplicate call, no calc before data]
+    G -->|blocked| R[Harness: error recovery<br/>corrective feedback]
+    G -->|ok| V[Harness: input validation<br/>arguments, date range]
+    V -->|invalid| R
+    V -->|valid| T[Tool execution]
+    T -->|tool error| R
+    T -->|ok| FMT[Context: tool result formatting]
+    FMT --> S[(Loop: structured state)]
+    R --> S
+    S --> L
+    M -->|text answer| O[Harness: output validation<br/>empty-response nudge, number grounding]
+    O -->|fails, once| L
+    O -->|passes| A[Final answer]
+    F --> A
+```
+
+The final version keeps the same data, tools, model and test questions. It adds checks and limits around the agent, in three layers:
+
+| Layer | What was added | Why |
+|---|---|---|
+| **Context** (what the model knows) | A detailed system prompt with the log's date range and clear rules; tool results reformatted into short, readable text | The midterm agent did not know the dates and misread raw data |
+| **Harness** (checks around the model) | Input validation (check tool arguments before running); guardrails (block repeated calls, no maths before data); error recovery (tell the model what went wrong so it can retry); output validation (catch empty answers and numbers that are not in the data) | The midterm agent sent bad arguments, gave empty answers and invented numbers |
+| **Loop** (when to stop) | Structured state; limits on steps, tokens and tool calls | Stops the agent from looping or running up cost |
+
+Each addition can be switched on or off, so its effect can be measured separately.
+Every question is asked 3 times per setting, and an automatic checker marks each answer.
 
 ---
 
