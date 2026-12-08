@@ -149,7 +149,7 @@ volume decreased to 1,560 kg. The expected answers are computed from the data wi
 | S4 full | + guardrails / loop detection + budget caps + tool result formatting |
 
 S0 and S4 were run on all 11 queries; S1 to S3 on the 5 midterm queries (ablation).
-All runs are stored in `logs/final_runs.jsonl`.
+All runs are stored in `logs/final_runs_local_mango1_5_qwen3_5_9b.jsonl`.
 
 **Failure categories** are assigned from the trace: empty answer, no tool call, bad arguments,
 stopped (budget / max steps), crash / API error, and wrong answer / hallucination.
