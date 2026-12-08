@@ -1,0 +1,3 @@
+stage,empty answer,no tool call,stopped (budget / max steps),success,wrong answer / hallucination
+S0 naive,12%,6%,3%,52%,27%
+S4 full,0%,0%,3%,79%,18%

@@ -1,0 +1,3 @@
+stage,simple success,complex success,overall success,avg tool calls,avg tokens,avg steps,avg seconds
+S0 naive,67% (8/12),43% (9/21),52% (17/33),2.06,3958,2.79,15.2
+S4 full,92% (11/12),71% (15/21),79% (26/33),3.7,7443,3.61,26.6

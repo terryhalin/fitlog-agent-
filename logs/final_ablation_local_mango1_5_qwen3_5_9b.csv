@@ -1,0 +1,6 @@
+stage,simple success,complex success,overall success,avg tool calls,avg tokens,avg steps,avg seconds
+S0 naive,100% (3/3),25% (3/12),40% (6/15),2.27,4560,2.87,15.8
+S1 prompt,100% (3/3),42% (5/12),53% (8/15),2.67,8542,3.07,20.9
+S2 validation,100% (3/3),25% (3/12),40% (6/15),2.8,9853,3.4,24.8
+S3 output check,100% (3/3),58% (7/12),67% (10/15),2.93,11927,3.93,30.3
+S4 full,100% (3/3),50% (6/12),60% (9/15),3.87,9882,4.4,33.9
